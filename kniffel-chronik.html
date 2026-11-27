@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f6b4a">
+<meta name="theme-color" content="#1f5c3f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kniffel">
@@ -12,10 +12,17 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{--bg:#faf5e8;--card:#fffdf7;--ink:#24231f;--muted:#6b665a;--line:#e6dcc4;--green:#1e6b4a;--green2:#e3efe7;--gold:#7a5200;--goldbg:#e8b53a;--coral:#b23e2a;--active:#fbefc8;--seg:#f1eada;--serif:"Fraunces",ui-serif,Georgia,"Times New Roman",serif;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#191b18;--card:#232622;--ink:#ece6d6;--muted:#a39c8b;--line:#3a3e37;--green:#62c393;--green2:#22352a;--gold:#f0c24d;--goldbg:#e8b53a;--coral:#f08471;--active:#3a3320;--seg:#2c2f2a;color-scheme:dark}}
+/* Spieltisch-Look: Holztisch, Papierblock, Filz, Kugelschreiber. Papier bleibt hell, auch abends (nur gedimmt). */
+:root{--bg:#f6f0df;--card:#fbf7ea;--ink:#2a261f;--muted:#6a604e;--line:#d6c9a8;--green:#1f5c3f;--green2:#e2ead9;--gold:#7a5200;--goldbg:#e8b53a;--coral:#a83a26;--active:#fff0a6;--seg:#ece3cb;--pen:#1d3c8f;
+--serif:ui-serif,Georgia,"Times New Roman",serif;--hand:"Segoe Print","Bradley Hand","Noteworthy","Marker Felt",casual,cursive;
+--wood:#7a4e2d;
+--wood-tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='700'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.003 0.11' numOctaves='4' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0.22 0 0 0 0 0.11 0 0 0 0 0.04 0 0 0 1.1 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");
+--paper-tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.37 0 0 0 0 0.22 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+--felt-tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0.08 0 0 0 0 0.04 0 0 0 0.35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--wood:#3d2716;--card:#e8dfc8;--bg:#e2d8bf;--seg:#d9cdb0}}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);background-image:radial-gradient(var(--line) 1.2px,transparent 1.4px);background-size:26px 26px;padding-bottom:env(safe-area-inset-bottom)}
+body{margin:0;font:16px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background-color:var(--wood);background-image:repeating-linear-gradient(180deg,transparent 0 158px,rgba(0,0,0,.28) 158px 160px,rgba(255,255,255,.05) 160px 161px),var(--wood-tex);padding-bottom:env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:5;background:#1e6b4a;color:#faf5e8;padding:12px 16px 0}
 header h1{margin:0 0 4px;font:700 1.45rem var(--serif)}
 nav{display:flex;gap:4px;overflow-x:auto}
@@ -146,9 +153,76 @@ ol.order{font-size:1.15rem;font-weight:600}
 details summary{cursor:pointer;color:var(--green);font-weight:600;padding:6px 0}
 .mini th,.mini td{padding:3px 6px;font-size:.85rem;border-bottom:1px solid var(--line);text-align:right}
 .mini th:first-child{text-align:left}
+
+/* ===== Spieltisch-Materialien (überschreibt die Grundformen oben) ===== */
+header{background:#1f5c3f var(--felt-tex);box-shadow:0 3px 10px rgba(0,0,0,.35);border-bottom:3px solid #5a3a20}
+header h1{letter-spacing:.01em;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.card,.kpi,.tablewrap,.sheet{background:var(--card) var(--paper-tex);border:0;border-radius:4px;box-shadow:0 1px 1px rgba(0,0,0,.18),0 12px 26px -10px rgba(0,0,0,.55)}
+.card{padding:18px 16px}
+button,.btn{background:#fffdf5;border:1px solid #cbbd9a;border-radius:8px;box-shadow:0 1px 0 rgba(0,0,0,.12)}
+button:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+button.pri,.seg.dark button.sel{background:#1f5c3f var(--felt-tex);border-color:#173f2c;color:#fbf7ea;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 0 #12301f}
+button.warn{background:#fffdf5}
+input,select,textarea{background:#fffdf5;border-color:#cbbd9a;border-radius:6px}
+.seg{background:var(--seg);border-radius:8px;box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
+.seg button{box-shadow:none;border:0}
+.seg button.sel{border-radius:6px}
+#v-stats>h2,.blockbar .round{color:#fbf7ea;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.blockbar .round{background:#1f5c3f var(--felt-tex);border-radius:6px;box-shadow:0 2px 0 #12301f}
+/* Haftnotiz statt Banner */
+.banner div{background:#fff3a3;border:0;border-radius:2px;box-shadow:0 6px 14px -6px rgba(0,0,0,.5);transform:rotate(-.6deg)}
+.banner .err{background:#fde3dc;color:var(--coral)}
+/* Würfel: Elfenbein mit Schattierung */
+.die{vertical-align:-4px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}.die rect{fill:url(#dieFace);stroke:#bfb294;stroke-width:2.5}.die circle{fill:url(#diePip)}
+/* Der Spielblock als bedruckter Papierzettel */
+.tablewrap{border-radius:3px}
+.block th,.block td{border-bottom:1px solid #cdbf9c}
+.block td+td,.block th+td,.block thead th+th{border-left:1px solid #e2d7ba}
+.block th.cat{background:var(--card) var(--paper-tex);font:600 .95rem var(--serif);color:#3b3326;border-right:2px solid #b9a982}
+.block thead th{border-bottom:2px solid #b9a982}
+.block thead th.on,.block td.on{background:linear-gradient(180deg,rgba(255,224,60,.38),rgba(255,214,40,.30));border-top:0}
+.pn{font:700 1.05rem var(--hand);color:var(--pen)!important}
+.badge{background:transparent;border:1.5px solid #8d7d5a;color:#5b4f38;border-radius:50%;min-width:22px;height:22px;padding:0;line-height:19px}
+th.on .badge{background:transparent;border-color:var(--pen);color:var(--pen)}
+.ptot{font:700 1.45rem var(--hand);color:var(--pen)}
+.dran{background:none;color:var(--coral);font:700 .95rem var(--hand);padding:0;transform:rotate(-5deg)}
+.bar{background:#e2d7ba}.bar i{background:#6f8f5a}
+.cell{font:600 1.3rem var(--hand);color:var(--pen)}
+.cell:not(:disabled):hover{background:rgba(255,224,60,.28)}
+.cell.zero{color:var(--pen);text-decoration:none}
+.cell.star{color:var(--pen)}
+.ring{display:inline-block;border:2px solid var(--pen);border-radius:50%;padding:0 6px;transform:rotate(-6deg)}
+.tap{border:1.5px dashed #b7a884;border-radius:4px}
+tr.sum th,tr.sum td{background:rgba(120,150,95,.16);font:700 1.1rem var(--hand);color:var(--pen)}
+tr.sum th.cat{background:#e7e3c8 var(--paper-tex);font:700 .95rem var(--serif);color:#3b3326}
+tr.total td{font-size:1.35rem}
+/* Würfelschale: Filz mit Holzrand */
+.dslots{background:#1f5c3f var(--felt-tex);border:7px solid #6b4426;border-radius:14px;box-shadow:inset 0 3px 10px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.3);padding:14px 8px;gap:4px;margin:10px 0 12px}
+.dslot{background:transparent;border:0;box-shadow:none;width:54px;height:54px}
+.dslot .die{filter:drop-shadow(0 3px 2px rgba(0,0,0,.55))}
+.dslot.empty{border:1.5px dashed rgba(255,255,255,.28);border-radius:10px;width:44px;height:44px;margin:5px}
+.dslot:nth-child(1){transform:rotate(-9deg)}.dslot:nth-child(2){transform:rotate(6deg) translateY(3px)}.dslot:nth-child(3){transform:rotate(-3deg)}.dslot:nth-child(4){transform:rotate(11deg) translateY(-2px)}.dslot:nth-child(5){transform:rotate(-6deg) translateY(2px)}
+.dkey{background:transparent;border:0;box-shadow:none}
+.dtab tr.best td{background:linear-gradient(180deg,rgba(255,224,60,.38),rgba(255,214,40,.3))}
+.dtab th:first-child,.dtab td:first-child{background:transparent;position:static}
+.dtab td b{font:700 1.1rem var(--hand);color:var(--pen)}
+.pbar i{background:#6f8f5a}
+/* Filz für Auslosung und Endstand */
+.drawn,.sheet.felt{background:#1f5c3f var(--felt-tex)}
+.drawn{border:6px solid #6b4426;border-radius:14px;box-shadow:inset 0 3px 10px rgba(0,0,0,.5)}
+.felt .news{background:rgba(255,255,255,.08)}
+.podium .st{border-radius:4px 4px 0 0;box-shadow:inset 0 2px 0 rgba(255,255,255,.2)}
+/* Ergebnis-Kärtchen wie kleine Zettel */
+.pl{background:#fffdf5;border:1px solid #ddd1b2;border-radius:4px}
+.pl.win{background:#fff0a6;border-color:#e0cd6c}
+.tag{border-radius:3px}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <radialGradient id="dieFace" cx="32%" cy="28%" r="85%"><stop offset="0" stop-color="#fffef8"/><stop offset=".65" stop-color="#f3ecda"/><stop offset="1" stop-color="#d8cbab"/></radialGradient>
+  <radialGradient id="diePip" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#4a4038"/><stop offset="1" stop-color="#141110"/></radialGradient>
+</defs></svg>
 <header>
   <h1>Kniffel Chronik</h1>
   <nav aria-label="Bereiche">
@@ -471,7 +545,7 @@ function renderBlock() {
     const v = cur.fields[p][k];
     const cls = v === 0 ? 'zero' : (k === 'kniffel' && v === 50) ? 'star' : '';
     const lbl = `${pname(p)}, ${FMAP[k][1]}: ${v === null ? 'leer' : v}`;
-    return `<td class="${on(p)}"><button class="cell ${cls}" data-a="pick" data-p="${p}" data-f="${k}" aria-label="${esc(lbl)}" ${p === cur.turn ? '' : 'disabled'}>${v === null ? (p === cur.turn ? '<span class="tap" aria-hidden="true"></span>' : '') : (k === 'kniffel' && v === 50 ? '50 ★' : v)}</button></td>`;
+    return `<td class="${on(p)}"><button class="cell ${cls}" data-a="pick" data-p="${p}" data-f="${k}" aria-label="${esc(lbl)}" ${p === cur.turn ? '' : 'disabled'}>${v === null ? (p === cur.turn ? '<span class="tap" aria-hidden="true"></span>' : '') : (v === 0 ? '—' : k === 'kniffel' && v === 50 ? '<span class="ring">50</span>' : v)}</button></td>`;
   };
   const row = f => `<tr><th class="cat" scope="row">${f[2] === 'up' ? die(f[3]) + ' ' : ''}${f[1]}</th>${seat.map(p => cell(p, f[0])).join('')}</tr>`;
   const sum = (label, fn, cls = '') => `<tr class="sum ${cls}"><th class="cat" scope="row">${label}</th>${seat.map(p => `<td class="${on(p)}">${fn(cur.fields[p])}</td>`).join('')}</tr>`;
@@ -488,7 +562,7 @@ function renderBlock() {
     <tbody>
       ${FIELDS.slice(0, 6).map(row).join('')}
       ${sum('Summe oben', upperSum)}
-      ${sum('Bonus (ab 63)', f => bonus(f) ? '+35' : '–')}
+      ${sum('Bonus (ab 63)', f => bonus(f) ? '+35' : '')}
       ${FIELDS.slice(6).map(row).join('')}
       ${sum('Gesamt', total, 'total')}
     </tbody></table></div>

@@ -2,3 +2,6 @@
 .claude/
 *.md
 !README.md
+
+# Lokale Testdaten (enthalten echte Namen) nie veröffentlichen
+testdata/

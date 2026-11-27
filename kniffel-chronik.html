@@ -216,6 +216,14 @@ tr.total td{font-size:1.35rem}
 .pl{background:#fffdf5;border:1px solid #ddd1b2;border-radius:4px}
 .pl.win{background:#fff0a6;border-color:#e0cd6c}
 .tag{border-radius:3px}
+/* Tipp als Haftnotiz */
+.tip{background:#fff3a3;border-radius:2px;padding:10px 12px 10px 14px;margin:0 0 12px;box-shadow:0 6px 14px -8px rgba(0,0,0,.55);transform:rotate(-.5deg);line-height:1.5}
+.tip .die{vertical-align:-5px;margin-right:2px}
+.tip-h{display:block;font:700 1.05rem var(--hand);color:var(--coral);margin-bottom:2px}
+.dslot.keep{outline:3px solid #f3cd69;outline-offset:1px;border-radius:12px}
+.dtab .star{color:#c9952a}
+.dlg-msg{white-space:pre-line;font-size:1.05rem;margin:4px 0 14px}
+#dlg .sheet{max-width:440px}
 </style>
 </head>
 <body>
@@ -240,7 +248,9 @@ tr.total td{font-size:1.35rem}
   <section id="v-daten" hidden></section>
 </main>
 <div class="overlay" id="modal" hidden><div class="sheet" id="modalBody" role="dialog" aria-modal="true"></div></div>
-<input type="file" id="importFile" accept=".json,application/json" hidden>
+<div class="overlay" id="dlg" hidden style="z-index:30"><div class="sheet" id="dlgBody" role="alertdialog" aria-modal="true"></div></div>
+<!-- ohne accept-Filter: manche Handys melden .json als unbekannten Typ und grauen die Datei sonst aus -->
+<input type="file" id="importFile" hidden>
 
 <script>
 'use strict';
@@ -309,6 +319,60 @@ function chance(k, d, r) {
     best = Math.max(best, keepChance(k, keep, r));
   }
   return memoC[key] = best;
+}
+// Richtwerte: so viele Punkte bringt eine Kategorie im Schnitt, wenn man sie später nutzt (gerundete Literaturwerte guter Spielweise)
+// Chance bewusst höher (24 statt 22): sie ist das Notfeld und soll nicht früh verbraucht werden
+const BASE = { threeKind: 21.7, fourKind: 13.1, fullHouse: 22.6, smallStraight: 29.5, largeStraight: 32.7, chance: 24.0 };
+// shortcut: Heuristik (Punkte minus Richtwert, Oben-Bonus eingerechnet) statt vollständig optimaler Strategie –
+// die bräuchte eine Vorberechnung über alle 2^13 Blockzustände. Upgrade, falls die Tipps sich als zu schwach erweisen.
+function turnPlan(fields, dice, r) {
+  const open = FIELDS.filter(f => fields[f[0]] === null), turnsLeft = open.length - 1;
+  const need = 63 - upperSum(fields), upMax = open.filter(f => f[2] === 'up').reduce((s, f) => s + 5 * f[3], 0);
+  const bonusLive = need > 0 && upMax >= need;
+  const value = (f, s) => {
+    if (turnsLeft === 0) return s; // letzte offene Kategorie: keine Wahl
+    if (f[2] === 'up') { // oben: Abstand zum „Soll“ (3 gleiche); solange der Bonus erreichbar ist, zählt das stärker
+      const par = 3 * f[3];
+      return bonusLive ? (s - par) * 1.5 + (s >= par ? 3 : 0) : s - par;
+    }
+    return s - (f[0] === 'kniffel' ? 50 * (1 - Math.pow(1 - 0.046, turnsLeft)) : BASE[f[0]]);
+  };
+  const memoV = new Map(), memoK = new Map();
+  // Ende des Zugs: beste Kategorie für diese Würfel
+  const pick = d => { let b = null; for (const f of open) { const v = value(f, scoreDice(f[0], d)); if (!b || v > b.v + 1e-9) b = { v, k: f[0] }; } return b; };
+  // Wert eines Zustands bei bestem Halten; dist = wie wahrscheinlich welche Kategorie am Ende genommen wird
+  function V(d, r) {
+    const key = d.join('') + r;
+    if (memoV.has(key)) return memoV.get(key);
+    let res;
+    if (!r) { const b = pick(d); res = { v: b.v, keep: d, dist: { [b.k]: 1 } }; }
+    else {
+      const seen = new Set();
+      for (let m = 31; m >= 0; m--) { // große Haltemengen zuerst: bei Gleichstand lieber weniger neu würfeln
+        const keep = d.filter((_, i) => m >> i & 1), kk = keep.join('');
+        if (seen.has(kk)) continue; seen.add(kk);
+        const e = K(keep, r);
+        if (!res || e.v > res.v + 1e-9) res = { v: e.v, keep, dist: e.dist };
+      }
+    }
+    memoV.set(key, res);
+    return res;
+  }
+  function K(keep, r) {
+    const key = keep.join('') + ':' + r;
+    if (memoK.has(key)) return memoK.get(key);
+    let v = 0; const dd = {};
+    for (const [out, q] of dist(5 - keep.length)) {
+      const s = V([...keep, ...out].sort(), r - 1);
+      v += q * s.v;
+      for (const k in s.dist) dd[k] = (dd[k] || 0) + q * s.dist[k];
+    }
+    const res = { v, dist: dd };
+    memoK.set(key, res);
+    return res;
+  }
+  const res = V(dice.slice().sort(), r);
+  return { keep: res.keep, targets: Object.entries(res.dist).sort((a, b) => b[1] - a[1]) };
 }
 const pct = p => p >= 1 ? 'sicher' : p >= 0.995 ? '>99 %' : p > 0 && p < 0.005 ? '<1 %' : Math.round(p * 100) + ' %';
 
@@ -414,7 +478,8 @@ function validateNames(names) {
 const gkey = g => g.date + (g.startedAt || g.createdAt || '');
 const chrono = gs => gs.slice().sort((a, b) => gkey(a).localeCompare(gkey(b)));
 const finishedGames = (src = 'all') => chrono(data.games.filter(g => g.status === 'finished' && (src === 'all' || g.source === src)));
-const scoresOf = g => g.results.map(r => ({ pid: r.playerId, score: r.fields ? total(r.fields) : (r.finalScore || 0), fields: r.fields }));
+// finalScore gewinnt, wenn gesetzt (Papierzettel; alte Backups mit abweichender Summe), sonst aus den Feldern berechnet
+const scoresOf = g => g.results.map(r => ({ pid: r.playerId, score: Number.isFinite(r.finalScore) ? r.finalScore : r.fields ? total(r.fields) : 0, fields: r.fields }));
 // Sieg = alleiniger 1. Platz, Unentschieden = geteilter 1. Platz, sonst Niederlage
 function outcome(sc) {
   const max = Math.max(...sc.map(s => s.score)), top = sc.filter(s => s.score === max).length;
@@ -464,7 +529,18 @@ function selfTest() {
     ['Würfel 2-2-3-3-3: Full House 25, Dreierpasch 13, Dreier 9', scoreDice('fullHouse', [2,2,3,3,3]) === 25 && scoreDice('threeKind', [2,2,3,3,3]) === 13 && scoreDice('threes', [2,2,3,3,3]) === 9],
     ['Würfel 1-2-3-4-6: Kl. Straße ja, Gr. Straße nein', scoreDice('smallStraight', [1,2,3,4,6]) === 30 && scoreDice('largeStraight', [1,2,3,4,6]) === 0],
     ['Kniffel in 3 Würfen ≈ 4,60 %', Math.abs(keepChance('kniffel', [], 3) - 0.04603) < 0.0005],
-    ['Vier gleiche, 1 Wurf übrig → Kniffel 1/6', Math.abs(chance('kniffel', [2,5,5,5,5], 1) - 1 / 6) < 1e-9]
+    ['Vier gleiche, 1 Wurf übrig → Kniffel 1/6', Math.abs(chance('kniffel', [2,5,5,5,5], 1) - 1 / 6) < 1e-9],
+    ['Tipp: 5 Sechser → Kniffel, 1-2-3-4-5 → Große Straße, 6-6-6-2-3 → Sechser', ['kniffel:66666', 'largeStraight:12345', 'sixes:23666']
+      .every(s => { const [k, d] = s.split(':'); return turnPlan(emptyFields(), d.split('').map(Number), 0).targets[0][0] === k; })],
+    ['Tipp mit 2 Würfen: 1-2-3-4-6 → 1-2-3-4 halten, 2-3-5-5-5 → 5-5-5 halten', turnPlan(emptyFields(), [1,2,3,4,6], 2).keep.join('') === '1234' && turnPlan(emptyFields(), [2,3,5,5,5], 2).keep.join('') === '555'],
+    ['Altes Backup: App-Block und Papierzettel werden umgewandelt', (() => {
+      const o = migrateLegacy({ games: [
+        { id: 'a', date: '2026-11-20', createdAt: 1795199258920, turnOrder: ['X', 'y'], players: [{ name: 'X', scores: full, total: 289 }, { name: 'Y', scores: full, total: 289 }] },
+        { id: 'b', date: '2026-11-21', createdAt: 1795257467485, note: 'Nachgetragener Zettel', players: [{ name: 'x', scores: {}, total: 250 }, { name: 'Z', scores: {}, total: 222 }] }] });
+      const [a, b] = o.games;
+      return o.players.length === 3 && a.source === 'app' && a.results[0].finalScore === null && scoresOf(a)[0].score === 289
+        && a.turnOrder[1] === a.results[1].playerId && b.source === 'paper' && scoresOf(b).map(s => s.score).join() === '250,222' && b.results[0].playerId === a.results[0].playerId;
+    })()]
   ];
 }
 
@@ -478,7 +554,37 @@ let histLimit = 50, paperN = 2, contQuery = '', importPlan = null;
 function openModal(html, locked = false) { $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal').dataset.locked = locked ? '1' : ''; const i = $('#modalBody input:not([type=hidden])'); if (i) i.focus(); }
 function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = ''; $('#modalBody').classList.remove('felt'); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !e.currentTarget.dataset.locked) closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden && !$('#modal').dataset.locked) closeModal(); });
+document.addEventListener('keydown', e => {
+  if (!$('#dlg').hidden) { if (e.key === 'Escape') closeDlg(null); else if (e.key === 'Enter' && e.target.id === 'dlgIn') closeDlg('ok'); return; }
+  if (e.key === 'Escape' && !$('#modal').hidden && !$('#modal').dataset.locked) closeModal();
+});
+
+/* ===== Eigene Rückfragen statt confirm/alert/prompt (die in installierten Apps und eingebetteten Browsern oft gesperrt sind) ===== */
+let dlgResolve = null;
+function dialog(msg, buttons, input) {
+  if (dlgResolve) closeDlg(null);
+  return new Promise(res => {
+    dlgResolve = res;
+    $('#dlgBody').innerHTML = `<p class="dlg-msg">${esc(msg)}</p>${input !== undefined ? `<input id="dlgIn" style="width:100%" value="${esc(input)}" aria-label="${esc(msg)}">` : ''}
+      <div class="row">${buttons.map(([v, l, c]) => `<button class="grow ${c || ''}" data-dlg="${v}">${esc(l)}</button>`).join('')}</div>`;
+    $('#dlg').hidden = false;
+    const f = $('#dlgIn') || $('#dlgBody button:last-child'); if (f) f.focus();
+  });
+}
+function closeDlg(v) {
+  if (!dlgResolve) return;
+  const r = dlgResolve, val = v === 'ok' && $('#dlgIn') ? $('#dlgIn').value : v;
+  dlgResolve = null; $('#dlg').hidden = true; $('#dlgBody').innerHTML = '';
+  r(val);
+}
+$('#dlg').addEventListener('click', e => {
+  e.stopPropagation(); // Klicks im Dialog nie an die App-Aktionen weiterreichen
+  const b = e.target.closest('[data-dlg]');
+  if (b) closeDlg(b.dataset.dlg); else if (e.target.id === 'dlg') closeDlg(null);
+});
+const say = msg => dialog(msg, [['ok', 'OK', 'pri']]);
+const ask = (msg, yes = 'Ja', cls = 'pri') => dialog(msg, [['no', 'Abbrechen'], ['yes', yes, cls]]).then(v => v === 'yes');
+const askText = (msg, val) => dialog(msg, [['no', 'Abbrechen'], ['ok', 'OK', 'pri']], val).then(v => v === null || v === 'no' ? null : v);
 
 /* ===== Banner ===== */
 function lastExport() { try { return JSON.parse(localStorage.getItem('kc_lastExport') || 'null'); } catch (e) { return null; } }
@@ -544,8 +650,9 @@ function renderBlock() {
   const cell = (p, k) => {
     const v = cur.fields[p][k];
     const cls = v === 0 ? 'zero' : (k === 'kniffel' && v === 50) ? 'star' : '';
-    const lbl = `${pname(p)}, ${FMAP[k][1]}: ${v === null ? 'leer' : v}`;
-    return `<td class="${on(p)}"><button class="cell ${cls}" data-a="pick" data-p="${p}" data-f="${k}" aria-label="${esc(lbl)}" ${p === cur.turn ? '' : 'disabled'}>${v === null ? (p === cur.turn ? '<span class="tap" aria-hidden="true"></span>' : '') : (v === 0 ? '—' : k === 'kniffel' && v === 50 ? '<span class="ring">50</span>' : v)}</button></td>`;
+    const lbl = `${pname(p)}, ${FMAP[k][1]}: ${v === null ? 'leer' : v + ' (antippen zum Korrigieren)'}`;
+    // Leere Felder nur für den Spieler am Zug; ausgefüllte Felder aller Spieler lassen sich korrigieren
+    return `<td class="${on(p)}"><button class="cell ${cls}" data-a="pick" data-p="${p}" data-f="${k}" aria-label="${esc(lbl)}" ${p === cur.turn || v !== null ? '' : 'disabled'}>${v === null ? (p === cur.turn ? '<span class="tap" aria-hidden="true"></span>' : '') : (v === 0 ? '—' : k === 'kniffel' && v === 50 ? '<span class="ring">50</span>' : v)}</button></td>`;
   };
   const row = f => `<tr><th class="cat" scope="row">${f[2] === 'up' ? die(f[3]) + ' ' : ''}${f[1]}</th>${seat.map(p => cell(p, f[0])).join('')}</tr>`;
   const sum = (label, fn, cls = '') => `<tr class="sum ${cls}"><th class="cat" scope="row">${label}</th>${seat.map(p => `<td class="${on(p)}">${fn(cur.fields[p])}</td>`).join('')}</tr>`;
@@ -576,7 +683,8 @@ function openPicker(p, k) {
     ${u < 63 ? `<div class="hint">Oben bisher ${u} – für die +35 fehlen noch ${63 - u}. Richtwert: 3× = ${3 * val}.</div>` : '<div class="hint">Bonus +35 schon sicher ✓</div>'}`;
   else if (type === 'fix') body = `<button class="pri big" style="width:100%" data-a="set" data-v="${val}">${val}${k === 'kniffel' ? ' ★' : ''} eintragen</button>`;
   else body = `<form data-form="free" class="row"><input class="grow big" type="number" inputmode="numeric" min="0" max="30" name="v" placeholder="Augensumme 5–30" aria-label="Punkte" value="${v ?? ''}"><button class="pri">OK</button></form><p class="err-t" id="pickErr"></p>`;
-  openModal(`<div class="picker-head">${type === 'up' ? die(val, 40) : ''}<div><div class="who" style="color:${pcolor(p)}">${esc(pname(p))}</div><h2>${name}</h2></div></div>${body}
+  openModal(`<div class="picker-head">${type === 'up' ? die(val, 40) : ''}<div><div class="who" style="color:${pcolor(p)}">${esc(pname(p))}</div><h2>${name}</h2></div></div>
+    ${v !== null ? `<div class="hint">Korrektur: bisher ${v}. Der Zug wechselt dadurch nicht.</div>` : ''}${body}
     <div class="row"><button class="warn grow" data-a="set" data-v="0">Streichen (0)</button>
     ${v !== null ? '<button class="grow" data-a="set" data-v="">Feld leeren</button>' : ''}
     <button class="grow" data-a="close">Abbrechen</button></div>`);
@@ -587,23 +695,42 @@ try { diceOn = localStorage.getItem('kc_dice') !== 'off'; } catch (e) {}
 function dicePanel() {
   if (!diceOn) return `<div class="row"><button class="grow" data-a="diceToggle">Würfel eingeben & Chancen zeigen</button></div>`;
   const d = cur.dice || [], roll = cur.roll || 1, p = cur.turn;
+  // Tipp: was halten, worauf gehen bzw. was eintragen
+  let tip = '', keepIdx = new Set(), target = null;
+  if (d.length === 5) {
+    const sd = d.slice().sort(), r = 3 - roll, plan = turnPlan(cur.fields[p], d, r);
+    target = plan.targets[0][0];
+    const nm = k => FMAP[k][1];
+    if (r && plan.keep.length < 5) {
+      const rest = plan.keep.slice();
+      d.forEach((x, i) => { const j = rest.indexOf(x); if (j >= 0) { keepIdx.add(i); rest.splice(j, 1); } });
+      const likely = plan.targets.slice(0, 2).filter(([, q]) => q >= 0.1).map(([k, q]) => `<b>${nm(k)}</b> (${Math.round(q * 100)} %)`).join(' oder ');
+      tip = `${plan.keep.length ? `Behalte ${plan.keep.map(n => die(n, 20)).join('')} und würfle ${5 - plan.keep.length} neu.` : 'Alle 5 neu würfeln.'}
+        <br><span class="small">Am Ende landest du so meist bei ${likely || `<b>${nm(target)}</b>`}.</span>`;
+    } else {
+      const s = scoreDice(target, sd);
+      tip = s ? `${r ? 'Nicht mehr würfeln – trag' : 'Trag'} <b>${nm(target)}</b> ein: ${s} Punkte.` : `${r ? 'Nicht mehr würfeln – ' : ''}<b>${nm(target)}</b> streichen – das kostet am wenigsten.`;
+    }
+  }
   const slots = Array.from({ length: 5 }, (_, i) => d[i]
-    ? `<button class="dslot" data-a="dDel" data-i="${i}" aria-label="Würfel ${d[i]} entfernen">${die(d[i], 36)}</button>`
+    ? `<button class="dslot ${keepIdx.has(i) ? 'keep' : ''}" data-a="dDel" data-i="${i}" aria-label="Würfel ${d[i]} entfernen${keepIdx.has(i) ? ' (Tipp: behalten)' : ''}">${die(d[i], 36)}</button>`
     : `<span class="dslot empty" aria-hidden="true"></span>`).join('');
   const pad = [1,2,3,4,5,6].map(n => `<button class="dkey" data-a="dAdd" data-n="${n}" aria-label="Würfel ${n} hinzufügen" ${d.length >= 5 ? 'disabled' : ''}>${die(n, 30)}</button>`).join('');
   let body;
   if (d.length === 5) {
     const sd = d.slice().sort(), r = 3 - roll;
     const open = FIELDS.filter(f => cur.fields[p][f[0]] === null);
-    const pts = open.map(f => scoreDice(f[0], sd)), best = Math.max(...pts);
-    body = `<div class="tbl"><table class="dtab"><thead><tr><th>Kategorie</th><th>jetzt</th>${r ? '<th>Chance*</th>' : ''}<th></th></tr></thead><tbody>
+    const pts = open.map(f => scoreDice(f[0], sd));
+    body = `<div class="tip" role="status"><span class="tip-h">Tipp</span>${tip}</div>
+      <div class="tbl"><table class="dtab"><thead><tr><th>Kategorie</th><th>jetzt</th>${r ? '<th>Chance*</th>' : ''}<th></th></tr></thead><tbody>
       ${open.map((f, i) => {
         const pc = r ? chance(f[0], sd, r) : 0;
-        return `<tr class="${pts[i] === best && best > 0 ? 'best' : ''}"><td>${f[2] === 'up' ? die(f[3], 16) + ' ' : ''}${f[1]}</td><td><b>${pts[i]}</b></td>
+        return `<tr class="${f[0] === target ? 'best' : ''}"><td>${f[0] === target ? '<span class="star" title="Tipp">★</span> ' : ''}${f[2] === 'up' ? die(f[3], 16) + ' ' : ''}${f[1]}</td><td><b>${pts[i]}</b></td>
           ${r ? `<td><span class="pbar" aria-hidden="true"><i style="width:${Math.round(pc * 100)}%"></i></span>${pct(pc)}</td>` : ''}
           <td><button class="chip ${pts[i] ? '' : 'warn'}" data-a="dSet" data-k="${f[0]}">${pts[i] ? 'eintragen' : 'streichen'}</button></td></tr>`;
       }).join('')}</tbody></table></div>
-      ${r ? `<p class="small muted">* Wahrscheinlichkeit, die Kategorie mit ${r === 1 ? 'dem letzten Wurf' : 'den 2 restlichen Würfen'} noch zu schaffen, wenn du nur auf sie hinspielst (Einser–Sechser: mind. 3 gleiche).</p>` : ''}`;
+      ${r ? `<p class="small muted">* Wahrscheinlichkeit, die Kategorie mit ${r === 1 ? 'dem letzten Wurf' : 'den 2 restlichen Würfen'} noch zu schaffen, wenn du nur auf sie hinspielst (Einser–Sechser: mind. 3 gleiche).</p>` : ''}
+      <p class="small muted">★ Tipp: rechnet alle Würfe durch und wägt Punkte gegen das ab, was eine Kategorie später im Schnitt bringt; der Oben-Bonus zählt mit. Ein guter Richtwert, keine Garantie.</p>`;
   } else body = `<p class="small muted">Würfel antippen, bis alle 5 liegen – dann erscheinen Punkte und Chancen für jede offene Kategorie. Zum Neuwürfeln einzelne Würfel oben antippen und die neuen eingeben.</p>`;
   return `<div class="card dicecard">
     <div class="row" style="margin:0 0 8px;justify-content:space-between"><b style="color:${pcolor(p)}">Wurf von ${esc(pname(p))}</b>
@@ -614,14 +741,17 @@ function dicePanel() {
     ${body}</div>`;
 }
 function setField(p, k, value, extra) {
-  cur.moves.push({ playerId: p, field: k, value, prev: cur.fields[p][k], prevTurn: cur.turn, at: now(), ...extra });
+  const prev = cur.fields[p][k];
+  cur.moves.push({ playerId: p, field: k, value, prev, prevTurn: cur.turn, at: now(), ...extra });
   cur.redo = [];
-  applyMove(p, k, value);
+  applyMove(p, k, value, prev);
 }
 const cleanMove = ({ playerId, field, value, at, dice, roll }) => dice ? { playerId, field, value, at, dice, roll } : { playerId, field, value, at };
-function applyMove(p, k, value) {
+function applyMove(p, k, value, prev) {
   cur.fields[p][k] = value;
-  if (value !== null) { advanceTurn(); cur.dice = []; cur.roll = 1; cur.reroll = false; }
+  // Nur ein NEUER Eintrag des Spielers am Zug beendet den Zug. Korrekturen (auch bei anderen) ändern die Reihenfolge nicht.
+  if (value !== null && prev === null && p === cur.turn) { advanceTurn(); cur.dice = []; cur.roll = 1; cur.reroll = false; }
+  else if (value === null && !cur.turn) cur.turn = p; // Feld in fertiger Partie geleert → dieser Spieler muss es neu füllen
   saveCur(); vibrate(); closeModal(); renderSpiel();
   if (!cur.turn) showEnd();
 }
@@ -886,16 +1016,43 @@ function remap(g, map) {
     results: g.results.map(r => ({ ...r, playerId: f(r.playerId) })),
     moves: g.moves && g.moves.map(m => ({ ...m, playerId: f(m.playerId) })) };
 }
+// Backup der früheren App (ohne "format"-Kennung: games[].players[] mit name/scores/total) in Schema 2 umwandeln.
+// Deterministisch (IDs und Zeitstempel aus der Datei), damit ein zweiter Import „identisch“ erkennt.
+function migrateLegacy(obj) {
+  const byName = new Map(), stamp = v => typeof v === 'number' ? new Date(v).toISOString() : typeof v === 'string' && v ? v : null;
+  const pid = name => {
+    const n = norm(name || '?'), key = n.toLowerCase();
+    if (!byName.has(key)) byName.set(key, { id: 'p_' + uid(), name: n, aliases: [], color: COLORS[(data.players.length + byName.size) % COLORS.length], guest: false, createdAt: null });
+    return byName.get(key).id;
+  };
+  const games = obj.games.filter(g => g && g.id && Array.isArray(g.players) && g.players.length).map(g => {
+    const created = stamp(g.createdAt) || `${g.date || '2000-01-01'}T12:00:00.000Z`;
+    const full = g.players.every(p => p && p.scores && FIELDS.every(f => Number.isInteger(p.scores[f[0]])));
+    const results = g.players.map(p => {
+      const fields = full ? Object.fromEntries(FIELDS.map(f => [f[0], p.scores[f[0]]])) : null;
+      const t = Number.isFinite(p.total) ? p.total : 0;
+      // Einzelfelder übernehmen; weicht die alte Summe ab (z. B. Sonderregel), zählt die alte Summe
+      return { playerId: pid(p.name), fields, kniffelBonusCount: 0, finalScore: fields && total(fields) === t ? null : t };
+    });
+    for (const p of byName.values()) if (!p.createdAt || created < p.createdAt) p.createdAt = created;
+    return { id: String(g.id), source: full ? 'app' : 'paper', date: g.date || created.slice(0, 10), startedAt: null, endedAt: full ? created : null,
+      rules: { kniffelBonus: false, joker: false }, seatOrder: results.map(r => r.playerId),
+      turnOrder: Array.isArray(g.turnOrder) ? g.turnOrder.map(pid) : [], note: g.note || '', status: 'finished', results,
+      moves: [], createdAt: created, updatedAt: created, changelog: [], importedFrom: 'kniffel-chronik-v1' };
+  });
+  return { format: 'kniffel-chronik', schemaVersion: SCHEMA, exportedAt: obj.exportedAt, checksum: null, players: [...byName.values()], games };
+}
 async function importFile(file) {
-  let obj;
-  try { obj = JSON.parse(await file.text()); } catch (e) { return alert('Die Datei ist kein gültiges JSON (beschädigt oder unvollständig?).'); }
-  if (!obj || obj.format !== 'kniffel-chronik' || !Array.isArray(obj.games) || !Array.isArray(obj.players)) return alert('Das ist keine Kniffel-Chronik-Sicherung.');
-  if (obj.schemaVersion > SCHEMA) return alert(`Diese Sicherung stammt aus einer neueren App-Version (Schema ${obj.schemaVersion}). Bitte die App aktualisieren – es wurde nichts verändert.`);
-  let chk = 'nicht vorhanden';
+  let obj, legacy = false;
+  try { obj = JSON.parse(await file.text()); } catch (e) { return say('Die Datei ist kein gültiges JSON (beschädigt oder unvollständig?).'); }
+  if (obj && !obj.format && Array.isArray(obj.games) && obj.games.some(g => g && Array.isArray(g.players))) { obj = migrateLegacy(obj); legacy = true; }
+  if (!obj || obj.format !== 'kniffel-chronik' || !Array.isArray(obj.games) || !Array.isArray(obj.players)) return say('Das ist keine Kniffel-Chronik-Sicherung.');
+  if (obj.schemaVersion > SCHEMA) return say(`Diese Sicherung stammt aus einer neueren App-Version (Schema ${obj.schemaVersion}). Bitte die App aktualisieren – es wurde nichts verändert.`);
+  let chk = legacy ? 'altes Format, wird umgewandelt' : 'nicht vorhanden';
   if (obj.checksum) {
     const c = await checksum(obj.players, obj.games);
     if (c === null) chk = 'nicht prüfbar in diesem Browser';
-    else if (c !== obj.checksum) return alert('Prüfsumme stimmt nicht – die Datei ist beschädigt oder wurde verändert. Import abgebrochen.');
+    else if (c !== obj.checksum) return say('Prüfsumme stimmt nicht – die Datei ist beschädigt oder wurde verändert. Import abgebrochen.');
     else chk = 'OK ✓';
   }
   // Spieler zuordnen: gleiche ID → derselbe; sonst gleicher Name/Alias → bestehender Spieler
@@ -966,10 +1123,10 @@ const ACT = {
     startGame(seat, rotate(last.turnOrder && last.turnOrder.length ? last.turnOrder : seat));
   },
   pick: d => openPicker(d.p, d.f),
-  set: d => {
+  set: async d => {
     const { p, k } = $('#modalBody').dataset;
     const v = d.v === '' ? null : +d.v;
-    if (v === 0 && (k === 'kniffel' || k === 'largeStraight') && !confirm(`${FMAP[k][1]} wirklich streichen?`)) return;
+    if (v === 0 && (k === 'kniffel' || k === 'largeStraight') && !(await ask(`${FMAP[k][1]} wirklich streichen?`, 'Streichen', 'warn'))) return;
     setField(p, k, v);
   },
   dAdd: d => {
@@ -982,25 +1139,29 @@ const ACT = {
   dDel: d => { if (cur.dice.length === 5) cur.reroll = true; cur.dice.splice(+d.i, 1); saveCur(); renderSpiel(); },
   dClear: () => { cur.dice = []; cur.reroll = false; saveCur(); renderSpiel(); },
   dRoll: d => { cur.roll = +d.n; cur.reroll = false; saveCur(); renderSpiel(); },
-  dSet: d => {
+  dSet: async d => {
     const k = d.k, v = scoreDice(k, cur.dice.slice().sort());
-    if (v === 0 && (k === 'kniffel' || k === 'largeStraight') && !confirm(`${FMAP[k][1]} wirklich streichen?`)) return;
+    if (v === 0 && (k === 'kniffel' || k === 'largeStraight') && !(await ask(`${FMAP[k][1]} wirklich streichen?`, 'Streichen', 'warn'))) return;
     setField(cur.turn, k, v, { dice: cur.dice.slice(), roll: cur.roll || 1 });
   },
   diceToggle: () => { diceOn = !diceOn; try { localStorage.setItem('kc_dice', diceOn ? 'on' : 'off'); } catch (e) {} renderSpiel(); },
   undo: () => { const m = cur.moves.pop(); if (!m) return; cur.fields[m.playerId][m.field] = m.prev; cur.turn = m.prevTurn; cur.redo.push(m); saveCur(); renderSpiel(); },
-  redo: () => { const m = cur.redo.pop(); if (!m) return; cur.moves.push(m); cur.turn = m.prevTurn; applyMove(m.playerId, m.field, m.value); },
+  redo: () => { const m = cur.redo.pop(); if (!m) return; cur.moves.push(m); cur.turn = m.prevTurn; applyMove(m.playerId, m.field, m.value, m.prev); },
   endScreen: showEnd,
   endBack: () => { closeModal(); ACT.undo(); },
   finish: d => finishGame(!!d.next),
   abort: async () => {
-    if (!confirm('Partie abbrechen? Sie wird als „abgebrochen“ in der Historie abgelegt und zählt nicht in der Statistik.')) return;
+    const choice = !cur.moves.length ? await ask('Partie ohne Einträge verwerfen?', 'Verwerfen', 'warn').then(y => y ? 'drop' : null)
+      : await dialog('Partie abbrechen?\n„Ablegen“ speichert sie als „abgebrochen“ in der Historie (zählt nicht in der Statistik). „Verwerfen“ löscht den Spielblock endgültig.',
+        [['no', 'Weiterspielen'], ['drop', 'Verwerfen', 'warn'], ['keep', 'Ablegen', 'pri']]);
+    if (choice !== 'drop' && choice !== 'keep') return;
+    if (choice === 'drop') { cur = null; saveCur(); releaseWake(); closeModal(); return renderAll(); }
     const t = now();
     const g = { id: cur.id, source: 'app', date: localDate(new Date(cur.startedAt)), startedAt: cur.startedAt, endedAt: t, rules: { kniffelBonus: false, joker: false },
       seatOrder: cur.seatOrder, turnOrder: cur.turnOrder, note: cur.note, status: 'aborted',
       results: cur.seatOrder.map(p => ({ playerId: p, fields: cur.fields[p], kniffelBonusCount: 0, finalScore: null })),
       moves: cur.moves.map(cleanMove), createdAt: t, updatedAt: t, changelog: [] };
-    if (!cur.moves.length) { cur = null; saveCur(); releaseWake(); return renderAll(); } // leere Partie nicht archivieren
+    closeModal();
     try { await mutate('Partie abgebrochen', () => data.games.push(g)); } catch (e) { return; }
     cur = null; saveCur(); releaseWake(); renderAll();
   },
@@ -1008,9 +1169,9 @@ const ACT = {
   dir: () => { st.dir *= -1; renderStats(); },
   sortcol: d => { if (st.sort === d.k) st.dir *= -1; else { st.sort = d.k; st.dir = d.k === 'name' ? 1 : -1; } renderStats(); },
   more: () => { histLimit += 50; renderHist(); },
-  delGame: d => {
+  delGame: async d => {
     const g = data.games.find(x => x.id === d.id);
-    if (!g || !confirm(`Partie vom ${deDate(g.date)} löschen? (Über „Wiederherstellungspunkte“ rückgängig machbar.)`)) return;
+    if (!g || !(await ask(`Partie vom ${deDate(g.date)} löschen?\nÜber „Wiederherstellungspunkte“ unter „Daten“ rückgängig machbar.`, 'Löschen', 'warn'))) return;
     mutate('Vor Löschen einer Partie', () => { data.games = data.games.filter(x => x.id !== d.id); }).catch(() => {});
   },
   export: doExport,
@@ -1032,23 +1193,23 @@ const ACT = {
         seatOrder: ids, turnOrder: [], note: norm($('#papNote').value), status: 'finished',
         results: ids.map((id, i) => ({ playerId: id, fields: null, kniffelBonusCount: 0, finalScore: +scores[i] })),
         moves: [], createdAt: t, updatedAt: t, changelog: [] });
-    }).then(() => alert('Papierzettel gespeichert.')).catch(() => {});
+    }).then(() => say('Papierzettel gespeichert.')).catch(() => {});
   },
-  rename: d => {
-    const p = player(d.id), n = prompt('Neuer Name für ' + p.name, p.name);
+  rename: async d => {
+    const p = player(d.id), n = await askText('Neuer Name für ' + p.name, p.name);
     if (n === null || !norm(n) || norm(n) === p.name) return;
     const ex = findPlayer(n);
-    if (ex && ex.id !== p.id) return alert(`„${ex.name}“ gibt es schon – dafür „Zusammenführen“ verwenden.`);
+    if (ex && ex.id !== p.id) return say(`„${ex.name}“ gibt es schon – dafür „Zusammenführen“ verwenden.`);
     mutate('Spieler umbenennen', () => { p.aliases = [...new Set([...(p.aliases || []), p.name])].filter(a => a.toLowerCase() !== norm(n).toLowerCase()); p.name = norm(n); }).catch(() => {});
   },
-  merge: () => {
+  merge: async () => {
     const from = $('#mergeFrom').value, to = $('#mergeTo').value;
-    if (from === to) return alert('Bitte zwei verschiedene Spieler wählen.');
-    if (cur && (cur.seatOrder.includes(from) || cur.seatOrder.includes(to))) return alert('Bitte erst die laufende Partie mit diesen Spielern beenden.');
+    if (from === to) return say('Bitte zwei verschiedene Spieler wählen.');
+    if (cur && (cur.seatOrder.includes(from) || cur.seatOrder.includes(to))) return say('Bitte erst die laufende Partie mit diesen Spielern beenden.');
     const clash = data.games.find(g => g.results.some(r => r.playerId === from) && g.results.some(r => r.playerId === to));
-    if (clash) return alert(`Nicht möglich: Beide haben am ${deDate(clash.date)} in derselben Partie gespielt – es sind also verschiedene Personen.`);
+    if (clash) return say(`Nicht möglich: Beide haben am ${deDate(clash.date)} in derselben Partie gespielt – es sind also verschiedene Personen.`);
     const a = player(from), b = player(to);
-    if (!confirm(`„${a.name}“ in „${b.name}“ zusammenführen?`)) return;
+    if (!(await ask(`„${a.name}“ in „${b.name}“ zusammenführen?`, 'Zusammenführen'))) return;
     mutate('Spieler zusammenführen', () => {
       data.games = data.games.map(g => remap(g, { [from]: to }));
       b.aliases = [...new Set([...(b.aliases || []), a.name, ...(a.aliases || [])])];
@@ -1056,12 +1217,12 @@ const ACT = {
     }).catch(() => {});
   },
   restore: async d => {
-    if (!confirm('Diesen Wiederherstellungspunkt laden? Der aktuelle Stand wird vorher selbst als Snapshot gesichert.')) return;
+    if (!(await ask('Diesen Wiederherstellungspunkt laden?\nDer aktuelle Stand wird vorher selbst als Snapshot gesichert.', 'Laden'))) return;
     const s = await DB.req('snapshots', 'readonly', st => st.get(+d.k));
     if (!s) return;
     mutate('Vor Wiederherstellung', () => { data = JSON.parse(s.json); }).catch(() => {});
   },
-  persist: async () => { try { const ok = await navigator.storage.persist(); alert(ok ? 'Dauerhafter Speicher gewährt.' : 'Der Browser hat dauerhaften Speicher (noch) nicht gewährt. Regelmäßige Backups sind deshalb besonders wichtig.'); } catch (e) { alert('Nicht unterstützt.'); } renderDaten(); }
+  persist: async () => { let ok = null; try { ok = await navigator.storage.persist(); } catch (e) {} await say(ok === null ? 'In diesem Browser nicht unterstützt.' : ok ? 'Dauerhafter Speicher gewährt.' : 'Der Browser hat dauerhaften Speicher (noch) nicht gewährt. Regelmäßige Backups sind deshalb besonders wichtig.'); renderDaten(); }
 };
 function contListHtml() {
   const grp = groups(finishedGames()), q = contQuery.toLowerCase();
@@ -1097,7 +1258,7 @@ document.addEventListener('submit', e => {
   if (raw === '' || !validValue(k, v)) { $('#pickErr').textContent = 'Nur 0 oder 5 bis 30 möglich (Summe aller fünf Würfel).'; return; }
   setField(p, k, v);
 });
-$('#importFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
+$('#importFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f).catch(err => say('Import fehlgeschlagen: ' + err.message)); });
 
 /* ===== Rendering & Start ===== */
 const VIEWS = { spiel: renderSpiel, stats: renderStats, hist: renderHist, daten: renderDaten };

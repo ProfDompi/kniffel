@@ -1,6 +1,6 @@
 // Offline-Cache für die installierte App. Die App-Daten liegen in IndexedDB, nicht hier.
 // Bei jeder neuen App-Version VERSION erhöhen, damit alte Caches gelöscht werden.
-const VERSION = 'kniffel-v2';
+const VERSION = 'kniffel-v3';
 const FILES = ['./', './index.html', './kniffel-chronik.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

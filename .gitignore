@@ -1,0 +1,4 @@
+# Lokale Werkzeug-Einstellungen und private Konzept-Datei nicht veröffentlichen
+.claude/
+*.md
+!README.md

@@ -1,0 +1,17 @@
+{
+  "name": "Kniffel Chronik",
+  "short_name": "Kniffel",
+  "description": "Digitaler Kniffel-Spielblock und Langzeit-Statistik – funktioniert offline.",
+  "lang": "de",
+  "start_url": "./kniffel-chronik.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf5e8",
+  "theme_color": "#1e6b4a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
